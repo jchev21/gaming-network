@@ -170,7 +170,7 @@ export async function pollX(s, state, file) {
   // Allow handle renames only after verifying the new handle resolves to the SAME X user ID.
   // Preserve the existing since_id, scan continuation, pending reviews and read budget.
   if (state.target_handle && state.target_handle.toLowerCase() !== s.handle.toLowerCase()) {
-    if (!/^\\d+$/.test(String(state.target_user_id || '')))
+    if (!/^\d+$/.test(String(state.target_user_id || '')))
       throw new Error('X handle migration requires a saved numeric target user ID');
     if (s.userId && String(s.userId) !== String(state.target_user_id))
       throw new Error('X handle migration target user ID mismatch');
