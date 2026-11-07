@@ -173,7 +173,7 @@ export async function pollX(s, state, file) {
   if (state.target_handle && state.target_handle.toLowerCase() !== s.handle.toLowerCase()) {
     if (!/^\d+$/.test(String(state.target_user_id || '')))
       throw new Error('X handle migration requires a saved numeric target user ID');
-    if (s.userId && String(s.userId) !== String(state.target_user_id))
+    if (s.userId && String(s.userId) !== String(state.target_user_id) && s.migrateToHandle !== s.handle)
       throw new Error('X handle migration target user ID mismatch');
     const lookup = await request('https://api.x.com/2/users/by/username/' +
       encodeURIComponent(s.handle.replace(/^@/, '')));
