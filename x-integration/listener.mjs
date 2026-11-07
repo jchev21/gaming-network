@@ -125,8 +125,6 @@ export async function pollX(s, state, file) {
   if (state.blocked_reason) throw new Error('X reads blocked: ' + state.blocked_reason);
   if (state.pause_until && Date.now() < Date.parse(state.pause_until))
     throw new Error('X reads paused until ' + state.pause_until);
-  if (state.target_handle && state.target_handle !== s.handle)
-    throw new Error('X_HANDLE changed; operator must migrate the cursor safely');
   const maxReads = s.maxReadsPerDay || 8;
   const pagesPerPoll = s.once ? 1 : (s.maxPagesPerPoll || 2);
   const day = new Date().toISOString().slice(0, 10);
@@ -168,6 +166,24 @@ export async function pollX(s, state, file) {
       throw new Error('X API returned HTTP ' + status);
     }
     return response;
+  }
+  // Allow handle renames only after verifying the new handle resolves to the SAME X user ID.
+  // Preserve the existing since_id, scan continuation, pending reviews and read budget.
+  if (state.target_handle && state.target_handle.toLowerCase() !== s.handle.toLowerCase()) {
+    if (!/^\\d+$/.test(String(state.target_user_id || '')))
+      throw new Error('X handle migration requires a saved numeric target user ID');
+    if (s.userId && String(s.userId) !== String(state.target_user_id))
+      throw new Error('X handle migration target user ID mismatch');
+    const lookup = await request('https://api.x.com/2/users/by/username/' +
+      encodeURIComponent(s.handle.replace(/^@/, '')));
+    const profile = await lookup.json();
+    if (String(profile.data?.id || '') !== String(state.target_user_id) ||
+        String(profile.data?.username || '').toLowerCase() !== s.handle.replace(/^@/, '').toLowerCase())
+      throw new Error('X handle migration rejected: new handle belongs to a different account');
+    s.userId = String(state.target_user_id);
+    state.target_handle = s.handle;
+    await persist(file, state);
+    console.log('X handle migrated for verified same-account ID; cursor preserved');
   }
   // Cache the known account ID across restarts; do not pay for repeated profile lookups.
   if (!s.userId && state.target_handle === s.handle && /^\d+$/.test(String(state.target_user_id || ''))) {
