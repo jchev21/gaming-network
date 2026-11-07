@@ -66,6 +66,7 @@ function settings(env = process.env) {
   if (requestedPageSize < 5) throw new Error('X_POLL_MAX_RESULTS must be 5–20');
   return {
     handle: env.X_HANDLE || '_xyzhub_',
+    migrateToHandle: env.X_MIGRATE_TO_HANDLE || '',
     userId: env.X_USER_ID || '',
     bearer: env.X_API_BEARER_TOKEN || '',
     admin: env.X_ADMIN_TOKEN || '',
@@ -177,13 +178,30 @@ export async function pollX(s, state, file) {
     const lookup = await request('https://api.x.com/2/users/by/username/' +
       encodeURIComponent(s.handle.replace(/^@/, '')));
     const profile = await lookup.json();
-    if (String(profile.data?.id || '') !== String(state.target_user_id) ||
-        String(profile.data?.username || '').toLowerCase() !== s.handle.replace(/^@/, '').toLowerCase())
-      throw new Error('X handle migration rejected: new handle belongs to a different account');
-    s.userId = String(state.target_user_id);
+    if (String(profile.data?.username || '').toLowerCase() !== s.handle.replace(/^@/, '').toLowerCase() ||
+        !/^\d+$/.test(String(profile.data?.id || '')))
+      throw new Error('X handle migration rejected: target profile invalid');
+    if (String(profile.data.id) !== String(state.target_user_id)) {
+      // Explicit operator confirmation is mandatory before switching between accounts.
+      if (s.migrateToHandle !== s.handle)
+        throw new Error('X handle migration rejected: new handle belongs to a different account');
+      const archive = file + '.pre-account-migration-' + Date.now() + '.json';
+      await fs.copyFile(file, archive, fs.constants.COPYFILE_EXCL);
+      state.since_id = null;
+      state.initialized = false;
+      state.scan = null;
+      state.pending = [];
+      state.pause_until = null;
+      state.blocked_reason = null;
+      state.last_checked = null;
+      state.last_error = null;
+      console.log('X account migration: previous cursor and pending queue archived; new account baseline required');
+    }
+    s.userId = String(profile.data.id);
+    state.target_user_id = s.userId;
     state.target_handle = s.handle;
     await persist(file, state);
-    console.log('X handle migrated for verified same-account ID; cursor preserved');
+    console.log('X handle migrated after verified profile lookup');
   }
   // Cache the known account ID across restarts; do not pay for repeated profile lookups.
   if (!s.userId && state.target_handle === s.handle && /^\d+$/.test(String(state.target_user_id || ''))) {
