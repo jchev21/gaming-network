@@ -257,10 +257,18 @@ export async function start(env = process.env) {
   async function doPoll() {
     if (busy) return { error: 'poll already running' };
     busy = true;
-    try { return await pollX(s, state, stateFile); }
-    catch (e) {
+    try {
+      const result = await pollX(s, state, stateFile);
+      console.log('X poll summary:', JSON.stringify({
+        initialized: result.initialized, scanned: result.scanned, added: result.added,
+        pages: result.pages, partial: result.partial,
+        daily_reads_used: result.daily_reads_used, daily_reads_limit: result.daily_reads_limit,
+      }));
+      return result;
+    } catch (e) {
       state.last_error = e.message;
       await persist(stateFile, state);
+      console.error('X poll failed:', e.message);
       return { error: e.message };
     } finally { busy = false; }
   }
