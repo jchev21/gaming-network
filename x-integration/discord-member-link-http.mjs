@@ -107,13 +107,31 @@ export function createDiscordLinkHttp({
             code: url.searchParams.get('code'),
             stateCookie: cookie(req, 'gn_discord_oauth_state'),
           });
-          safeReply(res, 200, {
-            status: result.status,
-            member_grant_confirmed: result.status === 'member_grant_ok',
-            next_step: result.status === 'member_grant_ok'
-              ? 'Open /onboarding-status in Discord and check the role'
-              : 'Rules Verified. Automatic Member grant is not enabled.',
-          }, { 'set-cookie': seal('', 0) });
+          // Real browser OAuth callbacks must return the owner to the site,
+          // not leave a raw JSON response containing a confusing "disabled" state.
+          // No OAuth code, state, token, X ID or Discord ID travels to the site.
+          // Preserve the JSON response for API clients and regression checks.
+          const acceptsHtml = String(req.headers?.accept || '').includes('text/html');
+          if (acceptsHtml) {
+            const status = result.status === 'member_grant_ok' ? 'member_verified'
+              : 'rules_verified';
+            res.writeHead(303, {
+              location: 'https://gaming-network-web-production.up.railway.app/account?discord_verification=' + status,
+              'set-cookie': seal('', 0),
+              'cache-control': 'no-store',
+              'referrer-policy': 'no-referrer',
+              'x-content-type-options': 'nosniff',
+            });
+            res.end();
+          } else {
+            safeReply(res, 200, {
+              status: result.status,
+              member_grant_confirmed: result.status === 'member_grant_ok',
+              next_step: result.status === 'member_grant_ok'
+                ? 'Open /onboarding-status in Discord and check the role'
+                : 'Rules Verified. Automatic Member grant is not enabled.',
+            }, { 'set-cookie': seal('', 0) });
+          }
           return true;
         }
         safeReply(res, 404, { error: 'NOT_FOUND' });
