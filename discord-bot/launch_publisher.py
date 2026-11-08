@@ -1,6 +1,8 @@
 """XYZ.HUB owner-only launch publisher. Never creates, renames or deletes channels."""
 import hashlib
+import io
 import json
+import zipfile
 import os
 from pathlib import Path
 
@@ -18,7 +20,18 @@ SLOTS = {
     "affiliate": ("AFFILIATE", "affiliate-coming-soon"),
     "firms": ("PROPFIRMS-HUB", "coming-soon"),
 }
-MEDIA_KINDS = ("full", "short", "promo")
+MEDIA_KINDS = ("full", "short", "promo", "invite")
+VIDEO_SLUGS = {"start": "01_start_here_network", "hub": "02_hub_command_center", "games": "03_games_competitions", "academy": "04_academy_algo_lab", "trading": "05_trading_ai_journals", "manager": "06_manager_team_control", "affiliate": "07_affiliate_creator_studio", "firms": "08_prop_firm_command_center"}
+BUNDLE_MAP = {}
+for _key, _stem in VIDEO_SLUGS.items():
+    BUNDLE_MAP[f"videos/full/{_stem}.mp4"] = (_key, "full")
+    BUNDLE_MAP[f"videos/shorts/{_stem}_SHORT.mp4"] = (_key, "short")
+BUNDLE_MAP.update({
+    "videos/promos/01_full_network_promo.mp4": ("start", "promo"),
+    "videos/promos/02_join_as_player.mp4": ("start", "invite"),
+    "videos/promos/03_invite_prop_firms.mp4": ("firms", "promo"),
+    "videos/promos/04_request_affiliate_partnership.mp4": ("affiliate", "promo"),
+})
 MAX_MEDIA_BYTES = 20 * 1024 * 1024
 
 def clean(s):
@@ -172,6 +185,48 @@ def register_launch_publisher(tree, data_dir):
             os.replace(tmp, path)
             saved.append(f"{kind} ({len(raw) // 1024} KB, SHA256 {hashlib.sha256(raw).hexdigest()[:10]})")
         await interaction.followup.send(f"Saved {key}: " + "; ".join(saved), ephemeral=True)
+
+    @group.command(name="import_zip", description="Import official XYZ.HUB MP4 bundle (one of four small ZIPs)")
+    @app_commands.describe(bundle="ZIP containing the original videos/full, videos/shorts or videos/promos paths")
+    async def import_zip(interaction: discord.Interaction, bundle: discord.Attachment):
+        if await deny_if_needed(interaction):
+            return
+        if not bundle.filename.lower().endswith(".zip") or bundle.size > 12 * 1024 * 1024:
+            return await interaction.response.send_message("Expected a ZIP under 12 MB. Use a numbered XYZ.HUB upload part.", ephemeral=True)
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            compressed = await bundle.read()
+            with zipfile.ZipFile(io.BytesIO(compressed), "r") as archive:
+                entries = [x for x in archive.infolist() if not x.is_dir()]
+                if not entries or len(entries) > 22 or len({x.filename for x in entries}) != len(entries):
+                    raise ValueError("Unexpected number of files or duplicate paths")
+                if any(x.filename not in BUNDLE_MAP or x.file_size < 1000
+                       or x.file_size > MAX_MEDIA_BYTES or (x.flag_bits & 1) for x in entries):
+                    raise ValueError("Bundle contains unrecognized, oversized or encrypted media")
+                if sum(x.file_size for x in entries) > 60 * 1024 * 1024:
+                    raise ValueError("Uncompressed bundle size is too large")
+                verified = []
+                for item in entries:
+                    data = archive.read(item)
+                    if len(data) != item.file_size or data[4:8] != b"ftyp":
+                        raise ValueError("Non-MP4 content or incorrect size: " + item.filename)
+                    verified.append((BUNDLE_MAP[item.filename], data))
+            # All entries validated before writing any files.
+            for (key, kind), raw in verified:
+                p = media_path(media_root, key, kind)
+                tmp = p.with_suffix(".upload")
+                tmp.write_bytes(raw)
+                os.replace(tmp, p)
+            uploaded = ", ".join(f"{key}:{kind}" for (key, kind), _ in verified)
+            await interaction.followup.send(
+                f"Imported {len(verified)} MP4s into the protected Railway media volume.\n{uploaded}"[:1900],
+                ephemeral=True,
+            )
+        except (OSError, ValueError, zipfile.BadZipFile, RuntimeError) as e:
+            await interaction.followup.send(
+                f"ZIP import rejected; no announcement posted: {type(e).__name__}: {str(e)[:300]}",
+                ephemeral=True,
+            )
 
     @group.command(name="publish", description="Post approved eight launch presentations once, with videos")
     async def publish(interaction: discord.Interaction):
