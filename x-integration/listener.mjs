@@ -367,6 +367,13 @@ export async function start(env = process.env) {
   });
   server.listen(s.port, '0.0.0.0', () =>
     console.log('X intake ready on port ' + s.port + '; read-only, auto-poll=' + s.enabled));
+  // Readiness flags only; no tokens, account identifiers or private OAuth data in logs.
+  console.log('XYZ identity readiness:', JSON.stringify({
+    x_oauth_ready: auth.enabled,
+    discord_oauth_link_ready: discordLink.enabled,
+    discord_link_reason: discordLink.reason,
+    member_grants_configured: discordLink.reason === 'member_grants_configured',
+  }));
   if (s.once) {
     console.log('X one-shot read-only test; at most one page of five mentions, no X posts');
     const result = await doPoll();
