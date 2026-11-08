@@ -125,6 +125,26 @@ class AcceptRulesView(discord.ui.View):
                 "Could not verify your Rules Screening status. Contact staff.", ephemeral=True
             )
         message = await give_rules_accepted_if_screened(member)
+        if message.startswith("Rules Accepted granted") or message == "Rules Accepted already granted.":
+            # Never show the next step before authoritative native Rules Screening.
+            view = discord.ui.View(timeout=180)
+            view.add_item(discord.ui.Button(
+                label="Continue to X sign-in",
+                url="https://x-game-intake-production.up.railway.app/auth/x/start?next=%2Fmy-games",
+                style=discord.ButtonStyle.link
+            ))
+            view.add_item(discord.ui.Button(
+                label="XYZ.HUB website guide",
+                url="https://gaming-network-web-production.up.railway.app/onboarding",
+                style=discord.ButtonStyle.link
+            ))
+            return await interaction.response.send_message(
+                "✅ **Rules accepted.** Next, sign in with X using the official link below. "
+                "X-to-Discord automated Member granting and persistent website account sign-in "
+                "are still being verified; X sign-in alone does not grant Member.",
+                view=view, ephemeral=True,
+                allowed_mentions=discord.AllowedMentions.none()
+            )
         await interaction.response.send_message(message, ephemeral=True)
 
 
@@ -280,33 +300,18 @@ def register_onboarding_commands(tree: app_commands.CommandTree, data_dir: Path)
             return await interaction.response.send_message(
                 "Exactly one #rules and #verify-x plus approved X URL are required.", ephemeral=True
             )
-        # Owner must publish from the command intentionally. Do not auto-post on restart.
+        # Idempotent owner-command path also fixes any outdated bot/owner rules posts.
+        from onboarding_refresh import refresh_existing
         await interaction.response.defer(ephemeral=True, thinking=True)
-        embed = discord.Embed(
-            title="XYZ.HUB · Community Rules",
-            description="\n".join(f"{i}. {rule}" for i, rule in enumerate(COMMUNITY_RULES, 1))
-            + "\n\nAccept Discord's native Rules Screening, then confirm below to receive Rules Accepted.",
-            color=discord.Color.from_str("#a78bfa"),
-        )
-        await rules[0].send(
-            embed=embed, view=AcceptRulesView(),
-            allowed_mentions=discord.AllowedMentions.none(),
-        )
-        view = discord.ui.View(timeout=None)
-        view.add_item(discord.ui.Button(
-            label="Connect X account — official sign in",
-            url=X_OAUTH_ENTRY, style=discord.ButtonStyle.link
-        ))
-        await verify[0].send(
-            "Step 2: sign in on XYZ.HUB using X, then link the same Discord identity. "
-            "**X login alone does not grant Member.** Member access activates only after a "
-            "trusted server-side dual-account verification is connected.",
-            view=view, allowed_mentions=discord.AllowedMentions.none()
-        )
+        result = await refresh_existing(guild, data_dir, force=True)
         await interaction.followup.send(
-            "Published rules and X sign-in instructions. Check #verify-x visibility "
-            "with a test account. Member role automation is not enabled.",
-            ephemeral=True,
+            ("Onboarding replacement: " + str(result.get("status")) +
+             "\nNew official posts: " + str(result.get("new_messages", {})) +
+             "\nOld confirmed rules/links deleted: " +
+             str({k: len(v) for k, v in result.get("deleted_legacy", {}).items()}) +
+             "\nMessages not identified as onboarding were preserved. " +
+             "Native Rules Screening remains enforced.")[:1900],
+            ephemeral=True, allowed_mentions=discord.AllowedMentions.none()
         )
 
     @tree.command(name="onboarding-status", description="Check Rules Accepted and X onboarding progress")
