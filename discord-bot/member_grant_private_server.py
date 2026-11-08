@@ -35,7 +35,9 @@ def make_private_app(bot, data_dir: Path, env=None):
     app = web.Application(client_max_size=4096)
     attach_member_grant(app, bot, Path(data_dir))
     paths = {(route.method, route.resource.canonical) for route in app.router.routes()}
-    if paths != {("POST", "/internal/member-grant")}:
+    approved = {("POST", "/internal/member-grant"),
+                ("POST", "/internal/member-status")}
+    if paths != approved:
         raise RuntimeError("Private Member grant server has unexpected routes")
     return app
 
