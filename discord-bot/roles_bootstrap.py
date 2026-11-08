@@ -45,14 +45,20 @@ async def reconcile_roles_once(bot, store):
     staff = _find_category(guild, STAFF_CATEGORY_HINTS)
     if not start or not staff:
         return {"status": "blocked", "reason": "Start Here or Staff & Operations category unavailable/ambiguous"}
+    # Existing elevated or ambiguous roles are NEVER modified, deleted,
+    # duplicated, or granted. They do not block unrelated safe channels.
+    role_conflicts = []
     for name in (HUB_MEMBER_ROLE_NAME, AFFILIATE_ROLE_NAME, PROP_FIRM_ROLE_NAME):
         if _duplicates(guild, name):
-            return {"status": "blocked", "reason": f"ambiguous role {name}"}
+            role_conflicts.append(name)
+            continue
         role = get_unique_role(guild, name)
         if role and dangerous_member_role(role):
-            return {"status": "blocked", "reason": f"privileged role {name}"}
+            role_conflicts.append(name)
     changes = []
     for name in (HUB_MEMBER_ROLE_NAME, AFFILIATE_ROLE_NAME, PROP_FIRM_ROLE_NAME):
+        if name in role_conflicts:
+            continue
         if not get_unique_role(guild, name):
             role = await guild.create_role(
                 name=name, permissions=discord.Permissions.none(),
@@ -111,4 +117,4 @@ async def reconcile_roles_once(bot, store):
     else:
         await panel.send(embed=_panel_embed(), view=view, allowed_mentions=discord.AllowedMentions.none())
         changes.append("posted roles panel")
-    return {"status": "complete", "changes": changes, "member_grants_enabled": False}
+    return {"status": "complete_with_role_conflicts" if role_conflicts else "complete", "changes": changes, "existing_role_conflicts": role_conflicts, "member_grants_enabled": False}
