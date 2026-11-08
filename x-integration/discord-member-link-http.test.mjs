@@ -112,7 +112,25 @@ const url = (path) => new URL(path, ROOT);
   assert.equal(calls, 3);
   assert.equal(signedGrantCalls, 0);
   assert.ok(finished.headers['set-cookie'].includes('Max-Age=0'));
-  console.log('PASS same-X-session OAuth callback verifies rules but never auto-grants Member');
+  // Normal browser navigation must return to the website signup flow,
+  // while API/JSON callers continue receiving the original response.
+  const browserStart = res();
+  await flow.handle(req(), browserStart, url('/auth/discord/start'));
+  const browserState = new URL(browserStart.headers.location).searchParams.get('state');
+  const browserCookie = browserStart.headers['set-cookie'].split(';')[0];
+  const browserFinished = res();
+  const browserReq = req(HOST_COOKIE + '; ' + browserCookie);
+  browserReq.headers.accept = 'text/html,application/xhtml+xml';
+  await flow.handle(browserReq, browserFinished,
+    url('/auth/discord/callback?state=' + browserState + '&code=testing-only'));
+  assert.equal(browserFinished.status, 303);
+  assert.equal(browserFinished.headers.location,
+    'https://gaming-network-web-production.up.railway.app/account?discord_verification=rules_verified');
+  assert.equal(browserFinished.body, '');
+  assert.ok(!browserFinished.headers.location.includes('code='));
+  assert.ok(!browserFinished.headers.location.includes('state='));
+  assert.equal(signedGrantCalls, 0);
+  console.log('PASS browser callback redirects safely to account, API callback keeps JSON and grants stay OFF');
 }
 {
   const flow = createDiscordLinkHttp({ xAuth: fakeAuth, publicOrigin: ROOT, env });
