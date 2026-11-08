@@ -30,7 +30,12 @@ def build_discord_resolver(bot):
             guild = bot.get_guild(TARGET_GUILD_ID)
             if not guild:
                 return None
-            roles = [r for r in guild.roles if r.name == MEMBER_ROLE_NAME]
+            # Older deployments used "Member"; the Discord-first overhaul
+            # created "Hub Member". Accept exactly ONE of these low-privilege
+            # roles. Never guess if both names exist, either name is duplicated,
+            # or no matching role is present.
+            allowed_names = {MEMBER_ROLE_NAME, "Hub Member"}
+            roles = [r for r in guild.roles if r.name in allowed_names]
             if len(roles) != 1:
                 return None
             r = roles[0]
@@ -87,5 +92,10 @@ def attach_member_grant(app, bot, data_dir: Path):
     register_member_grant_routes(
         app, store=store, guild_resolver=lambda: build_discord_resolver(bot),
         rate_limit_per_minute=30,
+    )
+    # Private read-only status check shares the same persisted verified binding.
+    from member_status_api import register_member_status_routes
+    register_member_status_routes(
+        app, store=store, guild_resolver=lambda: build_discord_resolver(bot),
     )
     return store

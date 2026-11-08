@@ -46,6 +46,7 @@ class MemberPrivateServerTests(unittest.TestCase):
             self.assertIsNone(bot)
             self.assertEqual(Path(path), Path("/tmp"))
             app.router.add_post("/internal/member-grant", handler)
+            app.router.add_post("/internal/member-status", handler)
 
         with patch("member_grant_wire.attach_member_grant", side_effect=fake_attach):
             app = make_private_app(None, Path("/tmp"), VALID)
@@ -54,7 +55,7 @@ class MemberPrivateServerTests(unittest.TestCase):
         self.assertEqual(app._client_max_size, 4096)
         self.assertEqual(
             {(r.method, r.resource.canonical) for r in app.router.routes()},
-            {("POST", "/internal/member-grant")}
+            {("POST", "/internal/member-grant"), ("POST", "/internal/member-status")}
         )
 
     def test_refuses_extra_public_dashboard_routes(self):

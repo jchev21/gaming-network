@@ -29,6 +29,11 @@ jobs:
         run: |
           python -m unittest tests.test_change_bridge tests.test_batch_a_commands \
             tests.test_batch_b_publish tests.test_batches_c_h tests.test_async_apply_replay_guard tests.test_change_owner_permissions tests.test_read_only_preflight tests.test_overhaul_onboarding tests.test_community_content_pack tests.test_member_grant_api tests.test_member_grant_private_server tests.test_onboarding_verify_link -v
+      - name: Compile and verify XYZ.HUB partner roles security
+        run: |
+          python -m compileall -q bot.py roles_applications.py roles_bootstrap.py test_roles_applications.py test_roles_safety.py
+          python test_roles_applications.py
+          python -m unittest test_roles_safety -v
       - name: Existing bot offline tests
         run: |
           python -m unittest test_xyz_brand_icons test_community_onboarding \
