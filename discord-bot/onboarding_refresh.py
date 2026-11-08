@@ -22,7 +22,8 @@ CHANNELS = {
 }
 MARKER = "XYZ.HUB:ONBOARDING-2026-11-08:"
 GUIDE_URL = "https://gaming-network-web-production.up.railway.app/onboarding"
-X_START_URL = "https://x-game-intake-production.up.railway.app/auth/x/start?next=%2Fmy-games"
+ACCOUNT_URL = "https://gaming-network-web-production.up.railway.app/account"
+X_START_URL = "https://x-game-intake-production.up.railway.app/auth/x/start?next=%2Fauth%2Fdiscord%2Fstart"
 
 RULES = [
     "🤝 Respect everyone. No harassment, bullying, threats, hate speech or discriminatory conduct.",
@@ -102,7 +103,7 @@ def _embed(name):
                 "then press the **I've accepted — Continue** button.\n"
                 "**2. 𝕏 Connect X:** after your Rules Accepted role is confirmed, open <#1568423342283825253>.\n"
                 "**3. 🌐 Explore the website:** visit the onboarding guide for verified steps. "
-                "Persistent XYZ.HUB website account signup/login is still being integrated.\n"
+                "Website account registration is available for testing; email confirmation may be required.\n"
                 "**4. 📡 Explore:** browse the Coming Soon videos, games, Academy and Hub Command Center.\n\n"
                 "🔒 Never share personal sign-in codes. Demo rewards are not active prizes."
             ),
@@ -117,6 +118,7 @@ def _view(name):
     v = discord.ui.View(timeout=None)
     if name == "verify-x":
         v.add_item(discord.ui.Button(label="Connect X · official sign-in", url=X_START_URL))
+    v.add_item(discord.ui.Button(label="Create XYZ.HUB account", url=ACCOUNT_URL))
     v.add_item(discord.ui.Button(label="Website onboarding guide", url=GUIDE_URL))
     return v
 
@@ -133,7 +135,7 @@ async def refresh_existing(guild, data_dir, *, force=False):
         return {"status": "blocked", "reason": "ambiguous Start Here category"}
 
     paths = Path(data_dir)
-    state = paths / "onboarding_replaced_v1.json"
+    state = paths / "onboarding_replaced_v2.json"
     if state.is_file() and not force:
         return {"status": "already_applied"}
     if guild.me is None:
