@@ -16,6 +16,7 @@ from server_cleanup import register_server_cleanup
 from server_consolidation import register_server_consolidation
 from server_requested_layout import register_requested_layout
 from server_finalize import register_server_finalize
+from launch_publisher import register_launch_publisher
 from community_onboarding import X_OAUTH_ENTRY, COMMUNITY_RULES, validate_oauth_entry, public_onboarding_instructions
 from discord import app_commands
 from discord.ext import commands
@@ -92,6 +93,7 @@ register_server_cleanup(tree)
 register_server_consolidation(tree)
 register_requested_layout(tree)
 register_server_finalize(tree)
+register_launch_publisher(tree, DATA_DIR)
 
 def accent_color():
     try:
