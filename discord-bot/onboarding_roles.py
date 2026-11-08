@@ -130,18 +130,18 @@ class AcceptRulesView(discord.ui.View):
             view = discord.ui.View(timeout=180)
             view.add_item(discord.ui.Button(
                 label="Continue to X sign-in",
-                url="https://x-game-intake-production.up.railway.app/auth/x/start?next=%2Fmy-games",
+                url=X_OAUTH_ENTRY,
                 style=discord.ButtonStyle.link
             ))
             view.add_item(discord.ui.Button(
-                label="XYZ.HUB website guide",
-                url="https://gaming-network-web-production.up.railway.app/onboarding",
+                label="Create XYZ.HUB account",
+                url="https://gaming-network-web-production.up.railway.app/account",
                 style=discord.ButtonStyle.link
             ))
             return await interaction.response.send_message(
                 "✅ **Rules accepted.** Next, sign in with X using the official link below. "
-                "X-to-Discord automated Member granting and persistent website account sign-in "
-                "are still being verified; X sign-in alone does not grant Member.",
+                "X-to-Discord Member grants are disabled until verified. "
+                "Website accounts use separate sign-in and do not automatically link or grant Member.",
                 view=view, ephemeral=True,
                 allowed_mentions=discord.AllowedMentions.none()
             )
