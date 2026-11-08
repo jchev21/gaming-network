@@ -47,6 +47,12 @@ async def category(guild, name, *, private=False):
     found = discord.utils.get(guild.categories, name=name)
     if found:
         return found
+    if name == AFFILIATE:
+        existing = discord.utils.get(guild.categories, name="AFFILIATES & PARTNERS")
+        if existing is not None:
+            await existing.edit(name=AFFILIATE,
+                                reason="Reuse existing affiliate category and ID")
+            return existing
     overwrites = ({guild.default_role: discord.PermissionOverwrite(view_channel=False)}
                   if private else {})
     return await guild.create_category(name, overwrites=overwrites,
@@ -70,6 +76,15 @@ async def ensure_channel(guild, name, cat, overwrites, result):
         # Existing channels may have webhook integrations: preserve ID and every
         # existing overwrite except the access boundary we're explicitly setting.
         combined = dict(ch.overwrites)
+        # Existing role-specific allows override @everyone denies.
+        if overwrites[guild.default_role].view_channel is False:
+            authorized = {r for r, o in overwrites.items()
+                          if r != guild.default_role and o.view_channel is True}
+            for old_role in guild.roles:
+                if old_role not in authorized:
+                    old = combined.get(old_role, discord.PermissionOverwrite())
+                    old.view_channel = False
+                    combined[old_role] = old
         combined.update(overwrites)
         await ch.edit(category=cat, overwrites=combined, sync_permissions=False,
                       reason="XYZ.HUB owner-approved access boundary")
