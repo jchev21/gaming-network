@@ -339,3 +339,52 @@ def register_launch_publisher(tree, data_dir):
             )
 
     tree.add_command(group)
+
+
+async def convert_announcement_channels_once(bot, data_dir):
+    """One-time owner-requested conversion. Exact existing category/channel only.
+
+    No channel recreation, category changes, role overwrites or crossposting.
+    """
+    await bot.wait_until_ready()
+    try:
+        guild = bot.get_guild(GUILD_ID)
+        if guild is None:
+            print("XYZ_COMING_SOON_CONVERSION blocked: target guild unavailable")
+            return
+        if "NEWS" not in guild.features and "COMMUNITY" not in guild.features:
+            print("XYZ_COMING_SOON_CONVERSION blocked: server announcement feature absent")
+            return
+        state = Path(data_dir) / "launch_publisher" / "coming_soon_converted_v1.json"
+        if state.is_file():
+            print("XYZ_COMING_SOON_CONVERSION already recorded; nothing to change")
+            return
+        # Refuse all conversions if any channel name/category mapping is absent or ambiguous.
+        targets = {key: destination(guild, key) for key in SLOTS}
+        results = {"converted": {}, "already": [], "blocked": {}}
+        for key, ch in targets.items():
+            if ch.type == discord.ChannelType.news:
+                results["already"].append(key)
+                continue
+            if not ch.permissions_for(guild.me).manage_channels:
+                results["blocked"][key] = "bot lacks Manage Channels for this category"
+                continue
+            try:
+                updated = await ch.edit(
+                    type=discord.ChannelType.news,
+                    reason="Owner-requested XYZ.HUB Coming Soon Announcement channel conversion",
+                )
+                if updated is not None and updated.type == discord.ChannelType.news:
+                    results["converted"][key] = ch.id
+                else:
+                    results["blocked"][key] = "Discord did not confirm Announcement type"
+            except (discord.Forbidden, discord.HTTPException, ValueError, TypeError) as exc:
+                results["blocked"][key] = type(exc).__name__
+        if not results["blocked"]:
+            state.parent.mkdir(parents=True, exist_ok=True)
+            temp = state.with_suffix(".tmp")
+            temp.write_text(json.dumps(results, sort_keys=True, indent=2), encoding="utf-8")
+            os.replace(temp, state)
+        print("XYZ_COMING_SOON_CONVERSION " + json.dumps(results, sort_keys=True))
+    except Exception as exc:
+        print("XYZ_COMING_SOON_CONVERSION_FAILED " + type(exc).__name__ + ": " + str(exc)[:160])
