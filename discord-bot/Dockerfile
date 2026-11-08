@@ -5,7 +5,7 @@ COPY requirements.txt /app/requirements.txt
 RUN python -m pip install --no-cache-dir -r requirements.txt
 # Production Hub bot + change-bridge + Member grant (#78)
 COPY xyz_brand_icons.py test_xyz_brand_icons.py bot.py challenge_commands.py render.py \
-     dashboard_refresh.py server_overhaul.py server_cleanup.py test_server_overhaul.py native_hub_feeds.py community_onboarding.py onboarding_roles.py change_commands.py \
+     dashboard_refresh.py server_overhaul.py server_cleanup.py test_server_cleanup.py test_server_overhaul.py native_hub_feeds.py community_onboarding.py onboarding_roles.py change_commands.py \
      owner_api.py member_grant_api.py member_grant_wire.py member_grant_private_server.py /app/
 COPY discord_bot_change_bridge /app/discord_bot_change_bridge
 COPY tests /app/tests
@@ -26,7 +26,7 @@ ast.parse(t)
 print("Member-grant route doubly gated in committed bot.py")
 PY
 # Offline unit tests (no Discord token, no live guild, no role grants)
-RUN python -m unittest test_xyz_brand_icons test_server_overhaul \
+RUN python -m unittest test_xyz_brand_icons test_server_overhaul test_server_cleanup \
  && python -m unittest tests.test_change_bridge tests.test_batch_a_commands tests.test_batch_b_publish tests.test_batches_c_h tests.test_async_apply_replay_guard tests.test_change_owner_permissions tests.test_read_only_preflight tests.test_overhaul_onboarding tests.test_community_content_pack tests.test_member_grant_api tests.test_member_grant_private_server tests.test_onboarding_verify_link -v \
  && python -c "import ast; ast.parse(open('bot.py').read()); print('bot.py parse ok')" \
  && python -c "import member_grant_api, member_grant_wire; print('member_grant import ok')" \
