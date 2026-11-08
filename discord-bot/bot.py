@@ -23,6 +23,7 @@ from discord.ext import commands
 from aiohttp import web
 from xyz_brand_icons import apply_xyz_brand_icons
 from onboarding_roles import (AcceptRulesView, register_onboarding_commands, on_screening_update)
+from onboarding_refresh import run_once as run_onboarding_rules_refresh
 
 ROOT = Path(__file__).resolve().parent
 # On Railway, settings and data survive deployments on the /data volume.
@@ -167,6 +168,10 @@ async def on_ready():
                 print(f"Guild commands synced: {connected_guild.name} ({len(synced)} commands)")
     except Exception as e:
         print("Command sync:", e)
+
+    # One-time owner-authorized cleanup: replace old rules posts AFTER publishing
+    # one official, working Rules -> X onboarding flow. Does not touch native screening.
+    asyncio.create_task(run_onboarding_rules_refresh(bot, DATA_DIR))
 
 @bot.event
 async def on_member_update(before, after):
