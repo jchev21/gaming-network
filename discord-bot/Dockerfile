@@ -6,7 +6,7 @@ RUN python -m pip install --no-cache-dir -r requirements.txt
 # Production Hub bot + change-bridge + Member grant (#78)
 COPY xyz_brand_icons.py test_xyz_brand_icons.py bot.py challenge_commands.py render.py \
      dashboard_refresh.py server_overhaul.py server_cleanup.py server_consolidation.py server_requested_layout.py server_finalize.py test_server_finalize.py test_server_requested_layout.py test_server_consolidation.py test_server_cleanup.py test_server_overhaul.py native_hub_feeds.py community_onboarding.py onboarding_roles.py change_commands.py \
-     owner_api.py member_grant_api.py member_grant_wire.py member_grant_private_server.py /app/
+     owner_api.py member_grant_api.py member_grant_wire.py member_grant_private_server.py launch_publisher.py launch_content.json /app/
 COPY discord_bot_change_bridge /app/discord_bot_change_bridge
 COPY tests /app/tests
 COPY community-content /app/community-content
@@ -23,6 +23,7 @@ assert "serve_private_member_grant" in t
 assert 'attach_member_grant(app, bot, DATA_DIR)' not in t
 import ast
 ast.parse(t)
+ast.parse(Path('launch_publisher.py').read_text())
 print("Member-grant route doubly gated in committed bot.py")
 PY
 # Offline unit tests (no Discord token, no live guild, no role grants)
