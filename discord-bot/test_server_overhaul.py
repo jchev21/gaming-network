@@ -34,8 +34,7 @@ class OverhaulPlanningTests(unittest.TestCase):
         guild = SimpleNamespace(name="XYZ.HUB", categories=[], text_channels=[
             channel("private-data", None, 5), channel("rules", None, 6)])
         moves, _ = plan(guild)
-        self.assertEqual([(name, ch.name) for name, ch in moves],
-                         [("START HERE", "rules")])
+        self.assertEqual(moves, [])  # Uncategorized until target category is created
 
 
 if __name__ == "__main__":
