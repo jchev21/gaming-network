@@ -170,7 +170,7 @@ async def refresh_existing(guild, data_dir, *, force=False):
                 continue
             if _is_old(old, name, owner_id=owner_id, bot_id=bot_id) or _our_marker(old, name, bot_id=bot_id):
                 try:
-                    await old.delete(reason="Owner requested removal of obsolete XYZ.HUB onboarding rules/messages")
+                    await old.delete()  # discord.Message.delete does not accept an audit-log reason
                     removed.append(old.id)
                 except (discord.Forbidden, discord.HTTPException):
                     results["errors"].append(f"Could not remove legacy {name} message {old.id}")
