@@ -76,7 +76,7 @@ def _embed(name):
                 + "\n\n".join(RULES)
                 + "\n\n**Step 1:** Accept Discord's official Rules Screening when prompted.\n"
                   "**Step 2:** Select **I've accepted — Continue** below. The bot verifies your real Discord screening status.\n"
-                  "**Step 3:** Continue to X sign-in; Discord identity linking and verified Member access are released only after testing.\n\n"
+                  "**Step 3:** Continue through X + Discord OAuth verification. The bot can check Rules Accepted, but Member-role grants remain disabled until real-account acceptance tests.\n\n"
                   "✅ This message complements Discord's native Rules Screening. It does not replace it."
             ),
             color=discord.Color(0xA78BFA),
@@ -88,7 +88,7 @@ def _embed(name):
                 "✅ **First accept the rules** in Discord and receive your Rules Accepted role.\n\n"
                 "**Connect your X identity:** use the button below to open the official X sign-in. "
                 "Only authorize the real X page—never send a password, one-time code or cookie to a bot.\n\n"
-                "**Next:** secure Discord/X linking and automatic Member access are not yet enabled. "
+                "**Next:** the X → Discord verification flow can confirm identities and check Rules Accepted. Automatic Member access is still disabled. "
                 "X sign-in by itself does not unlock protected roles or prize redemption.\n\n"
                 "🌐 The website onboarding guide explains the current steps and reports X availability."
             ),
@@ -117,7 +117,7 @@ def _view(name):
         return AcceptRulesView()
     v = discord.ui.View(timeout=None)
     if name == "verify-x":
-        v.add_item(discord.ui.Button(label="Connect X · official sign-in", url=X_START_URL))
+        v.add_item(discord.ui.Button(label="Connect X + Discord · official sign-in", url=X_START_URL))
     v.add_item(discord.ui.Button(label="Create XYZ.HUB account", url=ACCOUNT_URL))
     v.add_item(discord.ui.Button(label="Website onboarding guide", url=GUIDE_URL))
     return v
@@ -135,7 +135,7 @@ async def refresh_existing(guild, data_dir, *, force=False):
         return {"status": "blocked", "reason": "ambiguous Start Here category"}
 
     paths = Path(data_dir)
-    state = paths / "onboarding_replaced_v2.json"
+    state = paths / "onboarding_replaced_v3.json"
     if state.is_file() and not force:
         return {"status": "already_applied"}
     if guild.me is None:
