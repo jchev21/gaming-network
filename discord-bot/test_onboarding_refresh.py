@@ -29,7 +29,7 @@ class OnboardingRefreshTests(unittest.TestCase):
         self.assertEqual(len(set(CHANNELS.values())), 3)
         self.assertEqual(_embed("rules").footer.text, MARKER + "rules")
         self.assertEqual(_embed("verify-x").footer.text, MARKER + "verify-x")
-        self.assertIn("not yet enabled", _embed("verify-x").description)
+        self.assertIn("Automatic Member access is still disabled", _embed("verify-x").description)
         self.assertIn("Coming Soon", _embed("start-here").description)
     def test_rules_button_is_persistent(self):
         v = _view("rules")
