@@ -7,6 +7,7 @@ import { createXAuth } from './x-auth.mjs';
 import { createLobbyApi } from './lobby-api.mjs';
 import { createDiscordLinkHttp } from './discord-member-link-http.mjs';
 import { createIdentityStatusHttp } from './identity-status.mjs';
+import { createMemberStatusClient } from './member-status-client.mjs';
 
 /**
  * Isolated Gaming Network X mention intake.
@@ -286,7 +287,12 @@ export async function start(env = process.env) {
   const stateFile = path.join(s.dataDir, 'x-mentions-state.json');
   const state = await readState(stateFile);
   const auth = await createXAuth({dataDir:s.dataDir,clientId:env.X_CLIENT_ID||'',clientSecret:env.X_CLIENT_SECRET||'',redirectUri:env.X_CALLBACK_URL||''});
-  const lobbyApi = await createLobbyApi({dataDir:s.dataDir,auth,mentions:state,adminToken:s.admin,publicOrigin:requiredPublicOrigin(env)});
+  // Member-gated game hosting is OFF unless explicit owner flag and HMAC
+  // private-grant URL/role config are present. Startup fails closed otherwise.
+  const memberStatus = createMemberStatusClient({auth,env});
+  const lobbyApi = await createLobbyApi({dataDir:s.dataDir,auth,mentions:state,
+    adminToken:s.admin,publicOrigin:requiredPublicOrigin(env),
+    memberAuthorized: memberStatus.enabled ? memberStatus.requireMember : null});
   const discordLink = createDiscordLinkHttp({xAuth:auth,publicOrigin:requiredPublicOrigin(env),env});
   const identityStatus = createIdentityStatusHttp({env});
   let busy = false;
@@ -316,9 +322,27 @@ export async function start(env = process.env) {
       send(200, { service: 'x-game-intake', running: true, auto_poll: s.enabled,
         credentials_configured: !!s.bearer, oauth_ready: auth.enabled,
         discord_link_ready: discordLink.enabled, member_grant_config_present: discordLink.reason === 'member_grants_configured',
-        identity_status_ready: identityStatus.enabled,
+        identity_status_ready: identityStatus.enabled, member_game_gate_ready: memberStatus.enabled,
         last_checked: state.last_checked, scan_in_progress: !!state.scan,
         daily_reads_used: state.budget?.used || 0, daily_reads_limit: s.maxReadsPerDay });
+      return;
+    }
+    // Authenticated read-only role status for X-hosted games, never public
+    // account enumeration. No Discord ID or HMAC returned to the browser.
+    if (req.method === 'GET' && url.pathname === '/api/member-status') {
+      const actor = auth.authenticated(req);
+      if (!actor) { send(200,{authenticated:false,authorized:false,gate_enabled:memberStatus.enabled}); return; }
+      if (!memberStatus.enabled) {
+        send(200,{authenticated:true,authorized:false,gate_enabled:false,reason:'MEMBER_GAME_GATE_DISABLED'});
+        return;
+      }
+      try {
+        await memberStatus.requireMember(req);
+        send(200,{authenticated:true,authorized:true,gate_enabled:true});
+      } catch (e) {
+        send(200,{authenticated:true,authorized:false,gate_enabled:true,
+          reason:e.code || 'MEMBER_CHECK_UNAVAILABLE'});
+      }
       return;
     }
     // OAuth and lobbies are independent of the X mention polling schedule.
@@ -377,6 +401,7 @@ export async function start(env = process.env) {
     discord_oauth_link_ready: discordLink.enabled,
     discord_link_reason: discordLink.reason,
     member_grants_configured: discordLink.reason === 'member_grants_configured',
+    member_game_gate_enabled: memberStatus.enabled,
   }));
   if (s.once) {
     console.log('X one-shot read-only test; at most one page of five mentions, no X posts');

@@ -13,7 +13,7 @@ const err=(code,message,status=400)=>new LobbyError(code,message,status);
 async function readBody(req){let bytes=0,chunks=[];for await(const c of req){bytes+=c.length;if(bytes>8192)throw err('TOO_LARGE','Request body too large',413);chunks.push(c)}try{return JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{throw err('INVALID_JSON','Invalid JSON')}}
 async function load(file){try{const d=JSON.parse(await fs.readFile(file,'utf8'));return{invites:d.invites||{},lobbies:d.lobbies||{},joinSecrets:d.joinSecrets||{}}}catch(e){if(e.code!=='ENOENT')throw e;return{invites:{},lobbies:{},joinSecrets:{}}}}
 async function save(file,db){await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file+'.tmp',JSON.stringify(db),{mode:0o600});await fs.rename(file+'.tmp',file)}
-export async function createLobbyApi({dataDir='./runtime',auth,mentions,adminToken='',moderatorXId=process.env.X_MODERATOR_USER_ID||'',publicOrigin,now=Date.now,joinSecretKey=process.env.X_JOIN_SECRET_KEY||'',legacyJoinSecretKey=process.env.X_LEGACY_JOIN_SECRET_KEY||'',saveState=save}={}){
+export async function createLobbyApi({dataDir='./runtime',auth,mentions,adminToken='',moderatorXId=process.env.X_MODERATOR_USER_ID||'',publicOrigin,now=Date.now,joinSecretKey=process.env.X_JOIN_SECRET_KEY||'',legacyJoinSecretKey=process.env.X_LEGACY_JOIN_SECRET_KEY||'',saveState=save,memberAuthorized=null}={}){
  if(!auth||typeof auth.authenticated!=='function')throw Error('X auth required');
  if(!publicOrigin||!/^https:\/\/[^/?#]+$/.test(publicOrigin))throw Error('A secure public origin is required');
  const file=path.join(dataDir,'x-lobbies.json');
@@ -42,6 +42,15 @@ export async function createLobbyApi({dataDir='./runtime',auth,mentions,adminTok
  function admin(req){const given=req.headers.authorization||'';if(!adminToken||!given.startsWith('Bearer '))return false;const a=Buffer.from(given.slice(7)),b=Buffer.from(adminToken);return a.length===b.length&&crypto.timingSafeEqual(a,b)}
  function origin(req){if(req.headers.origin!==publicOrigin)throw err('FORBIDDEN_ORIGIN','Same-origin request required',403)}
  function who(req){const user=auth.authenticated(req);if(!user)throw err('AUTH_REQUIRED','Sign in with X first',401);return user}
+ async function verifiedActor(req) {
+  const actor=who(req);
+  if(memberAuthorized){
+   const status=await memberAuthorized(req);
+   if(!status || status.member!==true || String(status.xUserId)!==String(actor.id))
+    throw err('MEMBER_REQUIRED','Verified Hub Member role required',403);
+  }
+  return actor;
+ }
  function isModerator(req){const u=auth.authenticated(req);return /^\d+$/.test(String(moderatorXId||'')) && u && u.id===String(moderatorXId)}
  async function handle(req,res,url){
   const method=req.method||'GET',pathname=url.pathname;
@@ -70,7 +79,7 @@ export async function createLobbyApi({dataDir='./runtime',auth,mentions,adminTok
   // Viewer-scoped list: never expose other players' account IDs or private instructions.
   if(method==='GET'&&pathname==='/api/my-games'){
    try{
-    const actor=who(req);
+    const actor=await verifiedActor(req);
     const result=await serial(touch=>{
      const all=Object.values(db.lobbies).filter(g=>g.ownerXId===actor.id ||
       g.entries.some(e=>e.xId===actor.id) || (g.waitlist||[]).some(e=>e.xId===actor.id) || (g.withdrawnXIds||[]).includes(actor.id) || (g.removedXIds||[]).includes(actor.id));
@@ -115,15 +124,22 @@ export async function createLobbyApi({dataDir='./runtime',auth,mentions,adminTok
    return true;
   }
   if(method==='POST'&&pathname==='/api/lobbies'){
-   try{origin(req);const user=who(req);guard('create:'+user.id,10);const body=await readBody(req);
+   try{origin(req);const user=await verifiedActor(req);guard('create:'+user.id,10);const body=await readBody(req);
     const result=await serial(()=>{
-     const token=String(body.inviteToken||'');
-     if(!/^[A-Za-z0-9_-]{43}$/.test(token))throw err('INVITE_REQUIRED','Valid invitation required',403);
-     const invite=db.invites[sha(token)];
-     if(!invite||invite.usedAt||invite.expiresAt<=now()||invite.ownerXId!==user.id)throw err('INVITE_INVALID','Invite expired or not for this X account',403);
+     // Role-gated mode: the bot's signed private status service verifies
+     // the X->Discord binding and current Hub Member role on every write.
+     // Legacy moderator-invitation mode is preserved while the gate is off.
+     let invite=null;
+     if(!memberAuthorized){
+      const token=String(body.inviteToken||'');
+      if(!/^[A-Za-z0-9_-]{43}$/.test(token))throw err('INVITE_REQUIRED','Valid invitation required',403);
+      invite=db.invites[sha(token)];
+      if(!invite||invite.usedAt||invite.expiresAt<=now()||invite.ownerXId!==user.id)
+       throw err('INVITE_INVALID','Invite expired or not for this X account',403);
+     }
      const recent=Object.values(db.lobbies).filter(g=>g.ownerXId===user.id&&g.createdAt>=now()-86400000).length;
      if(recent>=10)throw err('RATE_LIMIT','Daily game limit reached',429);
-     const g=createLobby(body,user.id,now());g.sourcePostId=invite.postId;db.lobbies[g.id]=g;invite.usedAt=now();
+     const g=createLobby(body,user.id,now());if(invite){g.sourcePostId=invite.postId;invite.usedAt=now();}db.lobbies[g.id]=g;
      return{game:publicLobby(g,now()),lobbyUrl:publicOrigin+'/lobby?id='+g.id};
     });send(res,201,result)
    }catch(e){send(res,e.status||500,{error:e.code||'FAILED',message:e.status?e.message:'Server temporarily unavailable'})}return true;
@@ -131,7 +147,7 @@ export async function createLobbyApi({dataDir='./runtime',auth,mentions,adminTok
   const manage=pathname.match(/^\/api\/lobbies\/([a-zA-Z0-9-]+)\/(me|cancel|withdraw|waitlist|replace)$/);
   if(manage && ((manage[2]==='me' && method==='GET') || (method==='POST' && manage[2]!=='me'))) {
    try {
-    const actor=who(req);
+    const actor=await verifiedActor(req);
     if(method==='POST'){origin(req);guard('manage:'+manage[2]+':'+actor.id,20);}
     const body=manage[2]==='replace'&&method==='POST'?await readBody(req):null;
     const result=await serial(touch=>{
@@ -175,7 +191,7 @@ export async function createLobbyApi({dataDir='./runtime',auth,mentions,adminTok
   const privateMatch=pathname.match(/^\/api\/lobbies\/([a-zA-Z0-9-]+)\/join-details$/);
   if(privateMatch&&(method==='GET'||method==='POST')){
    try{
-    const actor=who(req);
+    const actor=await verifiedActor(req);
     if(!joinSecretKey)throw err('NOT_CONFIGURED','Host joining instructions are unavailable',503);
     let body=null;
     if(method==='POST'){origin(req);guard('join-details:'+actor.id,10);body=await readBody(req)}
@@ -202,7 +218,7 @@ export async function createLobbyApi({dataDir='./runtime',auth,mentions,adminTok
    catch(e){send(res,e.status||500,{error:e.code||'FAILED',message:e.status?e.message:'Server temporarily unavailable'})}return true;
   }
   if(match&&match[2]&&method==='POST'){
-   try{origin(req);const user=who(req);guard('join:'+user.id,20);const result=await serial(()=>{
+   try{origin(req);const user=await verifiedActor(req);guard('join:'+user.id,20);const result=await serial(()=>{
     const g=db.lobbies[match[1]];if(!g)throw err('NOT_FOUND','Game not found',404);
     joinLobby(g,user.id,'@'+user.username,now());return publicLobby(g,now());
    });send(res,200,{game:result})
