@@ -24,6 +24,7 @@ from onboarding_roles import (
     RULES_ROLE_NAME,
     MEMBER_ROLE_NAME,
     get_unique_role,
+    roles_named,
     can_assign,
     dangerous_member_role,
     member_passed_rules,
@@ -39,7 +40,7 @@ AFFILIATE_ROLE_NAME = "Affiliate"
 PROP_FIRM_ROLE_NAME = "Prop Firm"
 
 START_CATEGORY_HINTS = ("start here", "gaming network — start here")
-STAFF_CATEGORY_HINTS = ("staff & operations", "staff and operations", "staff")
+STAFF_CATEGORY_HINTS = ("staff & operations", "staff and operations")
 GET_ROLES_CHANNEL = "get-your-roles"
 AFFILIATE_APP_CHANNEL = "affiliate-applications"
 PROP_APP_CHANNEL = "prop-firm-applications"
@@ -76,7 +77,7 @@ def _staff_authorized(interaction: discord.Interaction) -> bool:
 def _find_category(guild: discord.Guild, hints: tuple[str, ...]) -> Optional[discord.CategoryChannel]:
     matches = [
         c for c in guild.categories
-        if any(h in c.name.strip().casefold() for h in hints)
+        if c.name.strip().casefold() in hints
     ]
     return matches[0] if len(matches) == 1 else None
 
@@ -88,6 +89,11 @@ def _find_text(guild: discord.Guild, name: str, category: Optional[discord.Categ
         and (category is None or c.category_id == category.id)
     ]
     return channels[0] if len(channels) == 1 else None
+
+
+def private_queue_safe(guild: discord.Guild, channel: Optional[discord.TextChannel]) -> bool:
+    """Only explicitly private channels may receive application details."""
+    return bool(channel and channel.overwrites_for(guild.default_role).view_channel is False)
 
 
 # ---------------------------------------------------------------------------
@@ -122,8 +128,8 @@ class ApplicationStore:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
             if isinstance(raw, dict):
                 self._data = {str(k): v for k, v in raw.items() if isinstance(v, dict)}
-        except (OSError, json.JSONDecodeError, TypeError, ValueError):
-            self._data = {}
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            raise RuntimeError("Application store invalid: refusing to overwrite previous data") from exc
 
     def _persist(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -152,6 +158,9 @@ class ApplicationStore:
         self._data[app_id] = asdict(rec)
         self._persist()
         return rec
+
+    def list_active(self) -> list[ApplicationRecord]:
+        return [self.get(key) for key in self._data if self.get(key) and self.get(key).status in ("pending", "info_requested")]
 
     def list_for_user(self, user_id: str) -> list[ApplicationRecord]:
         out = []
@@ -226,6 +235,14 @@ class GetYourRolesView(discord.ui.View):
     def __init__(self, store: ApplicationStore):
         super().__init__(timeout=None)
         self.store = store
+        self.add_item(discord.ui.Button(
+            label="Website account", style=discord.ButtonStyle.link,
+            url="https://gaming-network-web-production.up.railway.app/account"
+        ))
+        self.add_item(discord.ui.Button(
+            label="Verify X + Discord", style=discord.ButtonStyle.link,
+            url="https://x-game-intake-production.up.railway.app/auth/x/start?next=%2Fauth%2Fdiscord%2Fstart"
+        ))
 
     @discord.ui.button(
         label="Check my status",
@@ -296,7 +313,8 @@ class GetYourRolesView(discord.ui.View):
             return await interaction.response.send_message(
                 "Could not verify your membership.", ephemeral=True
             )
-        if not member_passed_rules(member):
+        rules_role = get_unique_role(interaction.guild, RULES_ROLE_NAME)
+        if not member_passed_rules(member) or rules_role is None or rules_role not in member.roles:
             return await interaction.response.send_message(
                 "Complete Discord Rules Screening and receive **Rules Accepted** before applying.",
                 ephemeral=True,
@@ -304,7 +322,7 @@ class GetYourRolesView(discord.ui.View):
         # One pending application per type
         pending = [
             a for a in self.store.list_for_user(str(interaction.user.id))
-            if a.type == app_type and a.status in ("pending", "info_requested")
+            if a.type == app_type and a.status == "pending"
         ]
         if pending:
             return await interaction.response.send_message(
@@ -346,16 +364,26 @@ class ApplicationModal(discord.ui.Modal):
         if interaction.guild is None or int(interaction.guild.id) != TARGET_GUILD_ID:
             return await interaction.response.send_message("Wrong server.", ephemeral=True)
 
+        try:
+            member = await interaction.guild.fetch_member(int(interaction.user.id))
+        except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+            return await interaction.response.send_message("Could not verify membership.", ephemeral=True)
+        rules_role = get_unique_role(interaction.guild, RULES_ROLE_NAME)
+        if not member_passed_rules(member) or rules_role is None or rules_role not in member.roles:
+            return await interaction.response.send_message("Rules Accepted is required.", ephemeral=True)
+        if any(a.type == self.app_type and a.status == "pending" for a in self.store.list_for_user(str(interaction.user.id))):
+            return await interaction.response.send_message("An application is already pending.", ephemeral=True)
+
         staff_cat = _find_category(interaction.guild, STAFF_CATEGORY_HINTS)
         channel_name = AFFILIATE_APP_CHANNEL if self.app_type == "affiliate" else PROP_APP_CHANNEL
         review_ch = _find_text(interaction.guild, channel_name, staff_cat)
-        if review_ch is None:
+        if not private_queue_safe(interaction.guild, review_ch):
             return await interaction.response.send_message(
-                "Staff review channel is not configured yet. Contact an admin.",
+                "Private staff review channel is not securely configured. Contact an admin.",
                 ephemeral=True,
             )
 
-        app_id = f"{self.app_type}-{int(time.time())}-{interaction.user.id}"
+        app_id = f"{self.app_type}-{time.time_ns()}-{interaction.user.id}"
         answers = {
             "company_or_handle": str(self.q1.value).strip()[:120],
             "offering": str(self.q2.value).strip()[:800],
@@ -424,6 +452,10 @@ class StaffReviewView(discord.ui.View):
         super().__init__(timeout=None)
         self.app_id = app_id
         self.store = store
+        # Unique persistent custom IDs allow safe dispatch after process restarts.
+        self.approve.custom_id = f"xyz:app:approve:v1:{app_id}"
+        self.reject.custom_id = f"xyz:app:reject:v1:{app_id}"
+        self.info.custom_id = f"xyz:app:info:v1:{app_id}"
 
     async def _act(self, interaction: discord.Interaction, status: str):
         if not _staff_authorized(interaction):
@@ -436,6 +468,19 @@ class StaffReviewView(discord.ui.View):
                 f"Already closed (`{rec.status}`).", ephemeral=True
             )
 
+        if status == "approved":
+            try:
+                applicant = await interaction.guild.fetch_member(int(rec.applicant_id))
+            except (discord.NotFound, discord.Forbidden, discord.HTTPException):
+                return await interaction.response.send_message("Applicant membership cannot be verified.", ephemeral=True)
+            rules = get_unique_role(interaction.guild, RULES_ROLE_NAME)
+            hub = get_unique_role(interaction.guild, HUB_MEMBER_ROLE_NAME)
+            if (not member_passed_rules(applicant) or rules is None or rules not in applicant.roles
+                    or hub is None or hub not in applicant.roles):
+                return await interaction.response.send_message(
+                    "Approval locked: applicant needs verified Rules Accepted + Hub Member. "
+                    "The application remains pending until identity linking is complete.", ephemeral=True
+                )
         updated = self.store.update_status(
             self.app_id, status,
             staff_id=str(interaction.user.id),
@@ -485,7 +530,7 @@ class StaffReviewView(discord.ui.View):
                     + f"\n\n**Decision:** `{status}` by <@{interaction.user.id}>"
                     + (f"\n{grant_msg}" if grant_msg else "")
                 )
-                await interaction.message.edit(embed=emb, view=None)
+                await interaction.message.edit(embed=emb, view=self if status == "info_requested" else None)
         except (discord.Forbidden, discord.HTTPException):
             pass
 
@@ -499,6 +544,7 @@ class StaffReviewView(discord.ui.View):
             user = await interaction.client.fetch_user(int(rec.applicant_id))
             await user.send(
                 f"Your XYZ.HUB **{rec.type}** application (`{rec.id}`) was **{status}**."
+                + ("\nPlease submit updated information using #get-your-roles." if status == "info_requested" else "")
                 + (f"\n{grant_msg}" if grant_msg else ""),
             )
         except Exception:
@@ -555,6 +601,16 @@ def register_roles_commands(tree: app_commands.CommandTree, data_dir: Path):
                 "Bot needs Manage Roles and Manage Channels.", ephemeral=True
             )
 
+        for name in (HUB_MEMBER_ROLE_NAME, AFFILIATE_ROLE_NAME, PROP_FIRM_ROLE_NAME):
+            same = roles_named(guild, name)
+            if len(same) > 1 or (same and dangerous_member_role(same[0])):
+                return await interaction.response.send_message(
+                    f"Duplicate or privileged {name} role found; refusing partial setup.", ephemeral=True
+                )
+        if not _find_category(guild, START_CATEGORY_HINTS) or not _find_category(guild, STAFF_CATEGORY_HINTS):
+            return await interaction.response.send_message(
+                "Required existing START HERE or STAFF & OPERATIONS category is missing/ambiguous.", ephemeral=True
+            )
         await interaction.response.defer(ephemeral=True, thinking=True)
         changes: list[str] = []
 
@@ -633,6 +689,8 @@ def register_roles_commands(tree: app_commands.CommandTree, data_dir: Path):
                         reason="Owner Batch 2 application queue",
                     )
                     changes.append(f"Created #{name} (private)")
+                elif not private_queue_safe(guild, ch):
+                    changes.append(f"REFUSED: #{name} is not private; fix channel permissions before accepting applications")
                 else:
                     changes.append(f"Kept #{name}")
 
