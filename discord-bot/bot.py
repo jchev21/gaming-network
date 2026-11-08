@@ -24,6 +24,8 @@ from aiohttp import web
 from xyz_brand_icons import apply_xyz_brand_icons
 from onboarding_roles import (AcceptRulesView, register_onboarding_commands, on_screening_update)
 from onboarding_refresh import run_once as run_onboarding_rules_refresh
+from roles_applications import register_roles_commands, GetYourRolesView, StaffReviewView
+from roles_bootstrap import reconcile_roles_once
 
 ROOT = Path(__file__).resolve().parent
 # On Railway, settings and data survive deployments on the /data volume.
@@ -118,6 +120,14 @@ async def setup_hook():
     bot.add_view(DashboardView())
     bot.add_view(NativeChannelHubView())
     bot.add_view(AcceptRulesView())
+    if _roles_store is not None:
+        bot.add_view(GetYourRolesView(_roles_store))
+        for _application in _roles_store.list_active():
+            if _application and _application.message_id.isdigit():
+                bot.add_view(
+                    StaffReviewView(app_id=_application.id, store=_roles_store),
+                    message_id=int(_application.message_id),
+                )
     for _gid, _g in data.get('poker', {}).items():
         if _g.get('status') == 'open':
             bot.add_view(JoinView(_gid))
@@ -173,6 +183,17 @@ async def on_ready():
     # one official, working Rules -> X onboarding flow. Does not touch native screening.
     asyncio.create_task(run_onboarding_rules_refresh(bot, DATA_DIR))
     asyncio.create_task(convert_announcement_channels_once(bot, DATA_DIR))
+    if _roles_store is not None:
+        asyncio.create_task(_run_roles_bootstrap())
+
+async def _run_roles_bootstrap():
+    """Do not grant anyone a role; provision the explicit owner-approved panel only."""
+    try:
+        result = await reconcile_roles_once(bot, _roles_store)
+        print("XYZ_ROLES_AUTODEPLOY " + json.dumps(result, sort_keys=True))
+    except Exception as exc:
+        print("XYZ_ROLES_AUTODEPLOY blocked:", type(exc).__name__, str(exc)[:190])
+
 
 @bot.event
 async def on_member_update(before, after):
@@ -1674,6 +1695,12 @@ register_challenges(tree, ROOT)
 # Guild mutations remain blocked unless the owner separately enables apply.
 register_change_commands(tree, config=config, data_dir=DATA_DIR)
 register_onboarding_commands(tree, DATA_DIR)
+# New applications are isolated on the same existing Railway /data volume.
+try:
+    _roles_store, _, _ = register_roles_commands(tree, DATA_DIR)
+except (RuntimeError, OSError, ValueError) as exc:
+    print("XYZ roles registration disabled due to storage error:", type(exc).__name__)
+    _roles_store = None
 
 if __name__ == "__main__":
     token = os.getenv("DISCORD_TOKEN")
