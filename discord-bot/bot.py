@@ -16,7 +16,7 @@ from server_cleanup import register_server_cleanup
 from server_consolidation import register_server_consolidation
 from server_requested_layout import register_requested_layout
 from server_finalize import register_server_finalize
-from launch_publisher import register_launch_publisher
+from launch_publisher import register_launch_publisher, convert_announcement_channels_once
 from community_onboarding import X_OAUTH_ENTRY, COMMUNITY_RULES, validate_oauth_entry, public_onboarding_instructions
 from discord import app_commands
 from discord.ext import commands
@@ -172,6 +172,7 @@ async def on_ready():
     # One-time owner-authorized cleanup: replace old rules posts AFTER publishing
     # one official, working Rules -> X onboarding flow. Does not touch native screening.
     asyncio.create_task(run_onboarding_rules_refresh(bot, DATA_DIR))
+    asyncio.create_task(convert_announcement_channels_once(bot, DATA_DIR))
 
 @bot.event
 async def on_member_update(before, after):
