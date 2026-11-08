@@ -93,4 +93,9 @@ def attach_member_grant(app, bot, data_dir: Path):
         app, store=store, guild_resolver=lambda: build_discord_resolver(bot),
         rate_limit_per_minute=30,
     )
+    # Private read-only status check shares the same persisted verified binding.
+    from member_status_api import register_member_status_routes
+    register_member_status_routes(
+        app, store=store, guild_resolver=lambda: build_discord_resolver(bot),
+    )
     return store
