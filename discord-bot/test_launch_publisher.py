@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace as N
 
-from launch_publisher import GUILD_ID, SLOTS, check_owner, compose_embed, destination, media_ready
+from launch_publisher import BUNDLE_MAP, GUILD_ID, SLOTS, check_owner, compose_embed, destination, media_ready
 
 def ch(category, name, id=123):
     return N(category=N(name=category), name=name, id=id)
@@ -50,6 +50,8 @@ class LaunchPublisherTests(unittest.TestCase):
         self.assertIn("XYZHUB-LAUNCH:games", e.footer.text)
         self.assertIn("simulated data", e.footer.text)
         self.assertEqual(len(SLOTS), 8)
+        self.assertEqual(len(BUNDLE_MAP), 20)
+        self.assertEqual(BUNDLE_MAP['videos/promos/02_join_as_player.mp4'], ('start', 'invite'))
 
 if __name__ == "__main__":
     unittest.main()
