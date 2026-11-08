@@ -11,6 +11,7 @@ from pathlib import Path
 import discord
 from native_hub_feeds import public_lobby_lines
 from dashboard_refresh import dashboard_fingerprint
+from server_overhaul import register_server_overhaul
 from community_onboarding import X_OAUTH_ENTRY, COMMUNITY_RULES, validate_oauth_entry, public_onboarding_instructions
 from discord import app_commands
 from discord.ext import commands
@@ -80,6 +81,7 @@ intents.message_content = True
 intents.members = True
 bot = commands.Bot(command_prefix="!", intents=intents)
 tree = bot.tree
+register_server_overhaul(tree)
 
 def accent_color():
     try:
