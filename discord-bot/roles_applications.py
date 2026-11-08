@@ -469,6 +469,11 @@ class StaffReviewView(discord.ui.View):
             )
 
         if status == "approved":
+            if os.getenv("GN_MEMBER_GRANT_ENABLED", "false").lower() != "true":
+                return await interaction.response.send_message(
+                    "Partner role approvals are temporarily held while verified website/X/Discord linking is disabled. "
+                    "Application remains pending for staff review.", ephemeral=True
+                )
             try:
                 applicant = await interaction.guild.fetch_member(int(rec.applicant_id))
             except (discord.NotFound, discord.Forbidden, discord.HTTPException):
