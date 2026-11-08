@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "format": "planned_feature_previews",
+  "messages": [
+    {
+      "key": "start",
+      "title": "✨ START HERE · WHAT'S COMING",
+      "description": "Your entire gaming network in one place.\n\n• 🪪 Independent XYZ.HUB accounts, with optional X and Discord linking\n• 🎮 Host or join approved games through X, Discord and the website\n• 🗓️ Full-screen calendar, custom live feeds and community standings\n• 🎓 Academy lessons, trading research and Algo Lab competitions\n• 🏆 Participation points and verified sponsor rewards\n• 🤝 Separate studios for affiliates, managers and partner firms\n\n🧪 Concept demonstration with fictional data. Features shown are planned unless separately verified live."
+    },
+    {
+      "key": "hub",
+      "title": "📡 HUB COMMAND CENTER · COMING SOON",
+      "description": "The full-screen command center for the entire XYZ.HUB community.\n\n• 📅 A live calendar with events, deadlines and sponsored tournaments\n• 🎥 Choose 1, 2, 4 or 8 simultaneous game and competition feeds\n• 🏆 Live-style rankings, standings and personal progress\n• ⭐ Points, rewards and upcoming games in one place\n• 🔔 Personalized event alerts and followable channels\n\n🧪 Demonstration uses simulated events and players; not live feeds."
+    },
+    {
+      "key": "games",
+      "title": "🎮 GAMES & COMPETITIONS · COMING SOON",
+      "description": "From bot mention to gameplay to Discord redemption.\n\n• 𝕏 Authorized host mentions the XYZ bot and configures sponsor, platform, game and prizes\n• 🎯 Fortnite and Warzone host-managed competitions, plus playable browser games\n• 👥 Players register, check in and appear in the XYZ.HUB lobby\n• 📺 Follow rounds, scores, winners and game results\n• 🏆 Winners receive private, single-use redemption codes for approved prizes\n• ⭐ Other eligible players receive participation points; approved reward thresholds unlock offers\n• 🛡️ Prizes and eligibility depend on sponsor terms and applicable law\n\n🧪 Illustrated gameplay/claims are simulated; no publisher matchmaking integration is implied."
+    },
+    {
+      "key": "academy",
+      "title": "🎓 ACADEMY + ALGO LAB · COMING SOON",
+      "description": "Interactive learning, strategy research and competitions.\n\n• 📚 Guided trading lessons, knowledge checks and progress\n• 🕯️ Charts, market replays, risk exercises and scenarios\n• 🤖 Strategy builder, educational backtests and algo challenges\n• 🏅 Skill milestones, team learning and tournaments\n• 🎓 Potential creator courses, educational contributions and approved monetization\n• ⚠️ Any money-prize competition requires separate review and authorization\n\n🧪 Preview lessons and results are simulations, not trading performance claims."
+    },
+    {
+      "key": "trading",
+      "title": "📈 TRADING INTELLIGENCE · COMING SOON",
+      "description": "Review trading decisions with more useful context.\n\n• 📓 Optional read-only journal imports and trade organization\n• 🧠 AI-style insights into risk, consistency and execution patterns\n• 📊 Shared trade setups receive structured, educational analysis\n• 🔍 Alternative scenarios, invalidation levels and follow-up questions\n• 🔐 Privacy controls before positions or journals are shared\n• ⚠️ No broker execution or guaranteed trading outcomes\n\n🧪 All displayed trading histories are illustrative."
+    },
+    {
+      "key": "manager",
+      "title": "📊 MANAGER COMMAND CENTER · COMING SOON",
+      "description": "Everything a manager needs to support an affiliate team.\n\n• 📈 Team referrals, clicks, conversions and verified campaign metrics\n• 🧠 AI-style insights to identify underperforming campaigns\n• 🤝 Bring affiliates into collaborative coaching conversations\n• 🎮 Launch sponsored games for a whole affiliate group\n• 🏆 Compare team progress, scheduled events and rewards\n\n🧪 Sample affiliates and performance results are fictional."
+    },
+    {
+      "key": "affiliate",
+      "title": "🚀 AFFILIATE STUDIO · COMING SOON",
+      "description": "Build a community and understand what works.\n\n• 📈 Track campaign reach, clicks and approved conversions\n• 🧠 Compare a weak promotion with a successful similar ad\n• 💬 AI-style follow-up can suggest including a manager in the discussion\n• 🎮 Start approved games, community activations and giveaways\n• 🤝 Manage collaboration opportunities and partner proposals\n\n🧪 Analytics and conversations are simulated examples."
+    },
+    {
+      "key": "firms",
+      "title": "🏢 PROP FIRM COMMAND CENTER · COMING SOON",
+      "description": "A home base for firms to manage community partnerships.\n\n• 🎮 Create firm-sponsored games and verified giveaways\n• 📨 Send reviewed batch proposals to suitable affiliates\n• 👥 See authorized affiliate-role members and consented performance stats\n• 🌐 Attach approved events to partner Discord communities\n• 🏆 Review prizes, redemption and audit history\n• 📊 Measure sponsored engagement and campaign impact\n\n🧪 Preview firm data and rewards are fictional. No active sponsor commitment is implied."
+    }
+  ]
+}
