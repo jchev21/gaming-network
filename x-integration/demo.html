@@ -61,7 +61,7 @@ footer{padding-top:10px;padding-bottom:30px;color:#8e8bab;font-size:12px}
 <div class="grid">
 <section class="panel">
 <h2>01 / Game setup</h2>
-<p class="caption">Try the game-host setup locally. A verified X invitation will unlock creation of a persistent server-side signup lobby; no external match is automatically created.</p>
+<p class="caption">Verified Hub Members can create a real persistent signup lobby when hosting is enabled. The live server verifies your current Discord role. In-game matches and prizes remain separate.</p>
 <form id="create">
 <div class="two">
 <div><label for="game">Game type</label><select id="game" required><option>High Scores</option><option>Neon Targets</option><option>Fortnite</option><option>Call of Duty: Warzone</option><option>Apex Legends</option><option>Rocket League</option><option>Minecraft</option><option>Roblox</option><option>Valorant</option><option>Other Multiplayer Game</option><option>Poker Now</option><option>Trivia</option><option>Code Drop</option><option>Giveaway</option><option>Custom Game</option></select></div>
@@ -140,6 +140,41 @@ function render(){if(!lobby)return;
 }
 const invite=new URLSearchParams(location.search).get('invite');
 const inviteValid=Boolean(invite&&/^[A-Za-z0-9_-]{43}$/.test(invite));
+let memberGameAccess=false;
+const createSubmit=$('create').querySelector('button[type="submit"]');
+if(!inviteValid){
+ createSubmit.disabled=true;
+ const status=document.createElement('p');
+ status.className='caption';status.setAttribute('role','status');
+ status.textContent='Checking whether verified Hub Member game hosting is active…';
+ $('create').prepend(status);
+ Promise.all([
+   fetch('/api/me',{credentials:'same-origin'}).then(r=>r.json()),
+   fetch('/health',{credentials:'same-origin'}).then(r=>r.json()),
+   fetch('/api/member-status',{credentials:'same-origin'}).then(r=>r.json())
+ ]).then(([me,health,member])=>{
+   status.textContent='';
+   if(health.member_game_gate_ready){
+     if(member.authorized && me.authenticated){
+       memberGameAccess=true;
+       createSubmit.disabled=false;
+       createSubmit.textContent='Create live game lobby';
+       status.textContent='✓ Hub Member verified. Signed in with X as @'+me.user.username+'. Your game lobby will be real.';
+     }else if(!me.authenticated){
+       status.textContent='Sign in with X to host a real game. Your Hub Member role will be checked securely.';
+       const link=document.createElement('a');link.href='/auth/x/start?next=%2Fsetup';
+       link.textContent=' Sign in with X';link.style.color='#d2adff';status.append(link);
+     }else{
+       status.textContent='X signed in, but the Hub Member check has not passed. Complete X + Discord verification or retry.';
+       const link=document.createElement('a');link.href='/auth/discord/start';
+       link.textContent=' Verify Discord membership';link.style.color='#d2adff';status.append(link);
+     }
+   }else{
+     status.textContent='Live member hosting is not enabled yet. This form is a local preview only.';
+     createSubmit.textContent='Create demo lobby';createSubmit.disabled=false;
+   }
+ }).catch(()=>{status.textContent='Membership check temporarily unavailable. Live hosting cannot start until verification succeeds.';});
+}
 if(inviteValid){
  const banner=document.createElement('div');banner.className='box';banner.style.borderColor='#86e3bd';
  banner.textContent='Verified X invitation — only the X account that wrote the original mention can create this game. Sign-in required.';
@@ -157,10 +192,10 @@ if(inviteValid){
  }).catch(()=>{status.textContent='Sign-in status temporarily unavailable';$('create').querySelector('button[type="submit"]').disabled=true});
 }
 $('create').addEventListener('submit',async e=>{e.preventDefault();
- if(inviteValid){
+ if(inviteValid||memberGameAccess){
    const mapping={'High Scores':'arcade-runner','Neon Targets':'arcade-targets','Fortnite':'fortnite','Call of Duty: Warzone':'warzone','Apex Legends':'apex-legends','Rocket League':'rocket-league','Minecraft':'minecraft','Roblox':'roblox','Valorant':'valorant','Other Multiplayer Game':'custom-multiplayer','Poker Now':'poker','Trivia':'trivia','Code Drop':'code-drop','Giveaway':'giveaway','Custom Game':'custom-multiplayer'};
    const platforms={'Discord':'discord','PC':'pc','PlayStation':'playstation','Xbox':'xbox','Mobile':'mobile','Web':'web'};
-   const payload={inviteToken:invite,game:mapping[$('game').value]||'arcade-runner',platform:platforms[$('platform').value]||'web',title:$('title').value.trim(),mode:$('rule').value==='random'?'lottery':'first',seats:Number($('seats').value),roundSeconds:Number($('roundTime').value),host:hostedLabels.has($('game').value)?{mode:$('gameMode').value.trim(),region:$('region').value,crossplay:$('crossplay').value,islandCode:$('islandCode').value.trim()}:undefined};
+   const payload={...(inviteValid?{inviteToken:invite}:{}),game:mapping[$('game').value]||'arcade-runner',platform:platforms[$('platform').value]||'web',title:$('title').value.trim(),mode:$('rule').value==='random'?'lottery':'first',seats:Number($('seats').value),roundSeconds:Number($('roundTime').value),host:hostedLabels.has($('game').value)?{mode:$('gameMode').value.trim(),region:$('region').value,crossplay:$('crossplay').value,islandCode:$('islandCode').value.trim()}:undefined};
    $('privateCode').value='';
    const submit=$('create').querySelector('button[type="submit"]');submit.disabled=true;
    try{
