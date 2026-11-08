@@ -43,7 +43,7 @@ export async function createLobbyApi({dataDir='./runtime',auth,mentions,adminTok
  function origin(req){if(req.headers.origin!==publicOrigin)throw err('FORBIDDEN_ORIGIN','Same-origin request required',403)}
  function who(req){const user=auth.authenticated(req);if(!user)throw err('AUTH_REQUIRED','Sign in with X first',401);return user}
  async function verifiedActor(req) {
-  const actor=await verifiedActor(req);
+  const actor=who(req);
   if(memberAuthorized){
    const status=await memberAuthorized(req);
    if(!status || status.member!==true || String(status.xUserId)!==String(actor.id))
