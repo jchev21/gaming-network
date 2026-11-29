@@ -27,13 +27,27 @@ assert.equal(await code('10004'),'HUB_MEMBER_ROLE_REQUIRED:403','neither');
 assert.equal(await code('10005'),'HUB_MEMBER_ROLE_REQUIRED:403','unlinked');
 assert.equal(await code('10006'),'MENTION_ROLE_CHECK_UNAVAILABLE:503','lookup failure');
 assert.equal(await code('abc'),'MENTION_AUTHOR_INVALID:403');
-// Config: never inferred; missing, malformed, conflicting or equal-to-member IDs fail closed.
-for(const env of [{},{AFFILIATE_ROLE_ID:'x'},{AFFILIATE_ROLE_ID:AFF,DISCORD_AFFILIATE_ROLE_ID:'4444444444444444444'},{AFFILIATE_ROLE_ID:MEMBER}]){
+// Config: never inferred; malformed, conflicting or Member-equal IDs fail closed.
+for(const env of [{AFFILIATE_ROLE_ID:'x'},{AFFILIATE_ROLE_ID:AFF,DISCORD_AFFILIATE_ROLE_ID:'4444444444444444444'},{AFFILIATE_ROLE_ID:MEMBER}]){
  const g=createMentionRoleGate({statusClient,env});
  assert.equal(g.enabled,false);assert.equal(await g.authorize('10001').catch(e=>e.code),'MENTION_ROLE_GATE_UNAVAILABLE');
 }
 assert.equal(resolveAffiliateRoleId({}),null);
 assert.equal(createMentionRoleGate({statusClient:{enabled:false},env:{AFFILIATE_ROLE_ID:AFF}}).enabled,false);
+// No local ID: resolve from the bot's role map; refuse when it is missing or disagrees.
+let map={memberRoleId:MEMBER,affiliateRoleId:AFF},mapCalls=0;
+const mapped={...statusClient,fetchRoleMap:async()=>{mapCalls++;return map}};
+let g2=createMentionRoleGate({statusClient:mapped,env:{}});
+assert.equal(await g2.authorize('10001').then(()=>'ok'),'ok','resolved via bot');
+await g2.authorize('10001');assert.equal(mapCalls,1,'cached after success');
+assert.equal(await createMentionRoleGate({statusClient:mapped,env:{}}).authorize('10002').catch(e=>e.code),'AFFILIATE_ROLE_REQUIRED');
+for(const bad of [null,{memberRoleId:MEMBER,affiliateRoleId:MEMBER},{memberRoleId:'9999999999999999999',affiliateRoleId:AFF}]){
+ map=bad;
+ assert.equal(await createMentionRoleGate({statusClient:mapped,env:{}}).authorize('10001').catch(e=>e.code),'MENTION_ROLE_CHECK_UNAVAILABLE');
+}
+map={memberRoleId:MEMBER,affiliateRoleId:AFF};
+assert.equal(await createMentionRoleGate({statusClient:mapped,env:{AFFILIATE_ROLE_ID:'4444444444444444444'}}).authorize('10001').catch(e=>e.code),'MENTION_ROLE_CHECK_UNAVAILABLE','config disagrees with bot');
+assert.equal(await createMentionRoleGate({statusClient:mapped,env:{AFFILIATE_ROLE_ID:AFF}}).authorize('10001').then(()=>'ok'),'ok');
 
 // Lobby API: all mention-to-game paths.
 const dir=await fs.mkdtemp(path.join(os.tmpdir(),'gn-mention-'));

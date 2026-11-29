@@ -28,7 +28,7 @@ print("Member-grant route doubly gated in committed bot.py")
 PY
 # Offline unit tests (no Discord token, no live guild, no role grants)
 RUN python -m unittest test_onboarding_refresh test_launch_publisher test_xyz_brand_icons test_server_overhaul test_server_cleanup test_server_consolidation test_server_requested_layout test_server_finalize \
- && python -m unittest tests.test_change_bridge tests.test_batch_a_commands tests.test_batch_b_publish tests.test_batches_c_h tests.test_async_apply_replay_guard tests.test_change_owner_permissions tests.test_read_only_preflight tests.test_overhaul_onboarding tests.test_community_content_pack tests.test_member_grant_api tests.test_member_grant_private_server tests.test_member_status_api tests.test_onboarding_verify_link -v \
+ && python -m unittest tests.test_change_bridge tests.test_batch_a_commands tests.test_batch_b_publish tests.test_batches_c_h tests.test_async_apply_replay_guard tests.test_change_owner_permissions tests.test_read_only_preflight tests.test_overhaul_onboarding tests.test_community_content_pack tests.test_member_grant_api tests.test_member_grant_private_server tests.test_member_status_api tests.test_role_map_api tests.test_onboarding_verify_link -v \
  && python test_roles_applications.py \
  && python -m unittest test_roles_safety -v \
  && python -c "import bot; print('roles module in runtime bot imported')" \

@@ -16,11 +16,17 @@ export function statusSignature(secret, timestamp, nonce, xId, guildId, roleId) 
   return crypto.createHmac('sha256', secret).update(payload).digest('hex');
 }
 
+export function roleMapSignature(secret, timestamp, nonce, guildId) {
+  return crypto.createHmac('sha256', secret)
+    .update([timestamp, nonce, 'role-map-v1', guildId].join('\n')).digest('hex');
+}
+
 export function createMemberStatusClient({ auth, env = process.env, fetchImpl = fetch,
   now = Date.now } = {}) {
   if (env.GN_DISCORD_MEMBER_GATE_ENABLED !== 'true')
     return { enabled: false, reason: 'off', requireMember: async () => { throw deny('GATE_DISABLED', 503); },
-      checkRole: async () => { throw deny('GATE_DISABLED', 503); } };
+      checkRole: async () => { throw deny('GATE_DISABLED', 503); },
+      fetchRoleMap: async () => null };
   const secret = String(env.GN_MEMBER_GRANT_HMAC_SECRET || '');
   const roleId = String(env.DISCORD_MEMBER_ROLE_ID || '');
   const grantUrl = String(env.GN_MEMBER_GRANT_URL || '');
@@ -33,6 +39,30 @@ export function createMemberStatusClient({ auth, env = process.env, fetchImpl = 
     throw Error('Hub Member gate configured incorrectly; denying game access');
   }
   url.pathname = '/internal/member-status';
+  const mapUrl = new URL(url);
+  mapUrl.pathname = '/internal/role-map';
+
+  // Signed read-only lookup of the guild's role IDs as the bot resolves them
+  // (verified Member role; Affiliate = trusted bot config or exact unique name).
+  // Returns null when the bot cannot resolve both unambiguously or is unreachable.
+  async function fetchRoleMap() {
+    const timestamp = String(Math.floor(now() / 1000));
+    const nonce = crypto.randomBytes(24).toString('base64url');
+    try {
+      const response = await fetchImpl(mapUrl.toString(), {
+        method: 'POST', redirect: 'error',
+        headers: { 'content-type': 'application/json', 'X-GN-Timestamp': timestamp,
+          'X-GN-Nonce': nonce, 'X-GN-Signature': roleMapSignature(secret, timestamp, nonce, TARGET_GUILD_ID) },
+        body: JSON.stringify({ guild_id: TARGET_GUILD_ID }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) return null;
+      const data = await response.json();
+      if (!SNOWFLAKE.test(String(data.member_role_id)) || !SNOWFLAKE.test(String(data.affiliate_role_id)) ||
+          data.member_role_id === data.affiliate_role_id) return null;
+      return { memberRoleId: String(data.member_role_id), affiliateRoleId: String(data.affiliate_role_id) };
+    } catch { return null; }
+  }
 
   async function requireMember(req) {
     const actor = auth.authenticated(req);
@@ -71,5 +101,5 @@ export function createMemberStatusClient({ auth, env = process.env, fetchImpl = 
     }
     return { xUserId: xId, member: true };
   }
-  return { enabled: true, reason: 'live_role_check', requireMember, checkRole, memberRoleId: roleId };
+  return { enabled: true, reason: 'live_role_check', requireMember, checkRole, fetchRoleMap, memberRoleId: roleId };
 }

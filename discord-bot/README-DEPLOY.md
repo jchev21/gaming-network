@@ -55,3 +55,9 @@ Never commit them to a public repo. This package does not overwrite saved data.
 
 Run `python -m py_compile bot.py challenge_commands.py render.py` before upload.
 Do not test with a real bot token in a public file or GitHub Actions log.
+
+## Affiliate role status (X mention games)
+`POST /internal/member-status` also accepts the Affiliate role ID, and signed `POST /internal/role-map`
+returns the Member and Affiliate role IDs (IDs only). Affiliate resolves from `DISCORD_AFFILIATE_ROLE_ID`
+or `challenge-settings.json` (`/challenge_setup`), else exactly one role named `Affiliate` in the target
+guild; missing, duplicate or conflicting results are refused. No roles are ever granted by these routes.

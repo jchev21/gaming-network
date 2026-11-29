@@ -5,13 +5,16 @@ Endpoint is /internal/member-grant (HMAC + rate limit); journal under DATA_DIR.
 """
 from __future__ import annotations
 
+import json
+import os
 from pathlib import Path
 
 from member_grant_api import (
     BotCapability, MemberSnapshot, ReplayStore, RoleSnapshot,
     register_member_grant_routes, RULES_ROLE_NAME, MEMBER_ROLE_NAME,
-    TARGET_GUILD_ID,
+    TARGET_GUILD_ID, DANGEROUS_PERMS,
 )
+from member_status_api import pick_affiliate_role
 
 
 def build_discord_resolver(bot):
@@ -51,6 +54,23 @@ def build_discord_resolver(bot):
                 "moderate_members": r.permissions.moderate_members,
             }
             return RoleSnapshot(str(r.id), r.name, r.position, flags)
+
+        def affiliate_role(self):
+            """Trusted configured ID(s) first; else exactly one role named "Affiliate"."""
+            guild = bot.get_guild(TARGET_GUILD_ID)
+            if not guild:
+                return None
+            configured = [os.environ.get("DISCORD_AFFILIATE_ROLE_ID", "")]
+            try:
+                cfg = json.loads((Path(os.environ.get("DATA_DIR", ".")) /
+                                  "challenge-settings.json").read_text())
+                if str(cfg.get("guild_id")) == str(TARGET_GUILD_ID):
+                    configured.append(str(cfg.get("affiliate_role_id", "")))
+            except (OSError, ValueError, AttributeError):
+                pass
+            snaps = [RoleSnapshot(str(r.id), r.name, r.position, {
+                k: getattr(r.permissions, k) for k in DANGEROUS_PERMS}) for r in guild.roles]
+            return pick_affiliate_role(snaps, configured)
 
         def bot_capability(self):
             guild = bot.get_guild(TARGET_GUILD_ID)

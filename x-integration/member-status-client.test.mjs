@@ -47,3 +47,20 @@ assert.notEqual(
  crypto.createHmac('sha256',secret).update(xId).digest('hex')
 );
 console.log('Signed Hub Member role status tests passed');
+{
+ const {createMemberStatusClient:mk,roleMapSignature:sig}=await import('./member-status-client.mjs');
+ let seen;
+ const c=mk({auth:{authenticated:()=>null},env:{GN_DISCORD_MEMBER_GATE_ENABLED:'true',GN_MEMBER_GRANT_HMAC_SECRET:secret,
+  DISCORD_MEMBER_ROLE_ID:roleId,GN_MEMBER_GRANT_URL:'http://bot.railway.internal:8787/internal/member-grant'},
+  now:()=>1760000000000,
+  fetchImpl:async(u,o)=>{seen={u,o};return {ok:true,json:async()=>({member_role_id:roleId,affiliate_role_id:'3333333333333333333'})}}});
+ const m=await c.fetchRoleMap();
+ assert.equal(seen.u,'http://bot.railway.internal:8787/internal/role-map');
+ assert.equal(seen.o.headers['X-GN-Signature'],sig(secret,'1760000000',seen.o.headers['X-GN-Nonce'],'1566290427366080612'));
+ assert.deepEqual(m,{memberRoleId:roleId,affiliateRoleId:'3333333333333333333'});
+ const bad=mk({auth:{authenticated:()=>null},env:{GN_DISCORD_MEMBER_GATE_ENABLED:'true',GN_MEMBER_GRANT_HMAC_SECRET:secret,
+  DISCORD_MEMBER_ROLE_ID:roleId,GN_MEMBER_GRANT_URL:'http://bot.railway.internal:8787/internal/member-grant'},
+  fetchImpl:async()=>({ok:false,status:409,json:async()=>({})})});
+ assert.equal(await bad.fetchRoleMap(),null);
+ console.log('Role map client tests passed');
+}
