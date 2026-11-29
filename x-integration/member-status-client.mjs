@@ -19,7 +19,8 @@ export function statusSignature(secret, timestamp, nonce, xId, guildId, roleId) 
 export function createMemberStatusClient({ auth, env = process.env, fetchImpl = fetch,
   now = Date.now } = {}) {
   if (env.GN_DISCORD_MEMBER_GATE_ENABLED !== 'true')
-    return { enabled: false, reason: 'off', requireMember: async () => { throw deny('GATE_DISABLED', 503); } };
+    return { enabled: false, reason: 'off', requireMember: async () => { throw deny('GATE_DISABLED', 503); },
+      checkRole: async () => { throw deny('GATE_DISABLED', 503); } };
   const secret = String(env.GN_MEMBER_GRANT_HMAC_SECRET || '');
   const roleId = String(env.DISCORD_MEMBER_ROLE_ID || '');
   const grantUrl = String(env.GN_MEMBER_GRANT_URL || '');
@@ -37,9 +38,17 @@ export function createMemberStatusClient({ auth, env = process.env, fetchImpl = 
     const actor = auth.authenticated(req);
     const xId = String(actor?.id || '');
     if (!X_ID.test(xId)) throw deny('X_SIGN_IN_REQUIRED', 401);
+    return checkRole(xId, roleId);
+  }
+  // Signed live lookup of one role for one X user. 403 = definitive denial;
+  // anything else (network, 5xx, malformed) = unavailable. Never returns Discord IDs.
+  async function checkRole(xId, checkedRoleId) {
+    xId = String(xId || '');
+    checkedRoleId = String(checkedRoleId || '');
+    if (!X_ID.test(xId) || !SNOWFLAKE.test(checkedRoleId)) throw deny('MEMBER_CHECK_UNAVAILABLE', 503);
     const timestamp = String(Math.floor(now() / 1000));
     const nonce = crypto.randomBytes(24).toString('base64url');
-    const signature = statusSignature(secret, timestamp, nonce, xId, TARGET_GUILD_ID, roleId);
+    const signature = statusSignature(secret, timestamp, nonce, xId, TARGET_GUILD_ID, checkedRoleId);
     let response;
     try {
       response = await fetchImpl(url.toString(), {
@@ -48,7 +57,7 @@ export function createMemberStatusClient({ auth, env = process.env, fetchImpl = 
           'content-type': 'application/json',
           'X-GN-Timestamp': timestamp, 'X-GN-Nonce': nonce, 'X-GN-Signature': signature,
         },
-        body: JSON.stringify({ x_user_id: xId, guild_id: TARGET_GUILD_ID, role_id: roleId }),
+        body: JSON.stringify({ x_user_id: xId, guild_id: TARGET_GUILD_ID, role_id: checkedRoleId }),
         signal: AbortSignal.timeout(8000),
       });
     } catch {
@@ -62,5 +71,5 @@ export function createMemberStatusClient({ auth, env = process.env, fetchImpl = 
     }
     return { xUserId: xId, member: true };
   }
-  return { enabled: true, reason: 'live_role_check', requireMember };
+  return { enabled: true, reason: 'live_role_check', requireMember, checkRole, memberRoleId: roleId };
 }

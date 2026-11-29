@@ -8,6 +8,7 @@ import { createLobbyApi } from './lobby-api.mjs';
 import { createDiscordLinkHttp } from './discord-member-link-http.mjs';
 import { createIdentityStatusHttp } from './identity-status.mjs';
 import { createMemberStatusClient } from './member-status-client.mjs';
+import { createMentionRoleGate } from './mention-role-gate.mjs';
 
 /**
  * Isolated Gaming Network X mention intake.
@@ -290,9 +291,11 @@ export async function start(env = process.env) {
   // Member-gated game hosting is OFF unless explicit owner flag and HMAC
   // private-grant URL/role config are present. Startup fails closed otherwise.
   const memberStatus = createMemberStatusClient({auth,env});
+  const mentionGate = createMentionRoleGate({statusClient:memberStatus,env});
   const lobbyApi = await createLobbyApi({dataDir:s.dataDir,auth,mentions:state,
     adminToken:s.admin,publicOrigin:requiredPublicOrigin(env),
-    memberAuthorized: memberStatus.enabled ? memberStatus.requireMember : null});
+    memberAuthorized: memberStatus.enabled ? memberStatus.requireMember : null,
+    mentionAuthorized: mentionGate.authorize});
   const discordLink = createDiscordLinkHttp({xAuth:auth,publicOrigin:requiredPublicOrigin(env),env});
   const identityStatus = createIdentityStatusHttp({env});
   let busy = false;
@@ -322,7 +325,7 @@ export async function start(env = process.env) {
       send(200, { service: 'x-game-intake', running: true, auto_poll: s.enabled,
         credentials_configured: !!s.bearer, oauth_ready: auth.enabled,
         discord_link_ready: discordLink.enabled, member_grant_config_present: discordLink.reason === 'member_grants_configured',
-        identity_status_ready: identityStatus.enabled, member_game_gate_ready: memberStatus.enabled,
+        identity_status_ready: identityStatus.enabled, member_game_gate_ready: memberStatus.enabled, mention_role_gate_ready: mentionGate.enabled,
         last_checked: state.last_checked, scan_in_progress: !!state.scan,
         daily_reads_used: state.budget?.used || 0, daily_reads_limit: s.maxReadsPerDay });
       return;
