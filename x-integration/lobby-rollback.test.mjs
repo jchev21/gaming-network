@@ -29,7 +29,7 @@ const auth={authenticated(req){
 }};
 const api=await createLobbyApi({
   dataDir:dir,auth,mentions:{pending:[]},publicOrigin:'https://example.test',
-  joinSecretKey:'test-secret-32-chars-safe',now:()=>1002,saveState
+  joinSecretKey:'test-secret-32-chars-safe',now:()=>1002,saveState,mentionAuthorized:async()=>({member:true,affiliate:true})
 });
 const server=http.createServer(async (req,res)=>{
   if(!(await api.handle(req,res,new URL(req.url,'http://localhost')))){

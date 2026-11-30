@@ -13,7 +13,7 @@ const mentions={pending:[{post_id:'99123',author_id:'1001',status:'awaiting_revi
   created_at:'2026-11-06T00:00:00Z',request_type:'game',
   excerpt:'@jordan__chev start a game'}]};
 const api=await createLobbyApi({dataDir:dir,auth,mentions,moderatorXId:'700',
-  publicOrigin:origin,now:()=>1700000000000});
+  publicOrigin:origin,now:()=>1700000000000,mentionAuthorized:async()=>({member:true,affiliate:true})});
 const server=http.createServer(async(req,res)=>{
   const handled=await api.handle(req,res,new URL(req.url,'http://localhost'));
   if(!handled){res.writeHead(404);res.end()}

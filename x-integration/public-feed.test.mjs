@@ -86,6 +86,7 @@ const api = await createLobbyApi({
   publicOrigin: origin,
   now: () => time,
   joinSecretKey: JOIN_KEY,
+  mentionAuthorized: async () => ({ member: true, affiliate: true }),
 });
 
 const server = http.createServer(async (req, res) => {
