@@ -28,7 +28,7 @@ export function classifyMention(post, handle, ownUserId) {
     (ownUserId && String(m.id || '') === String(ownUserId)));
   const escaped = normalized.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const literal = new RegExp('(^|[^\\w])@' + escaped + '(?![\\w])', 'i').test(body);
-  if (!(mentions || literal) || !(words.test(body)||/^@\w+\s+start\s+[a-z0-9]{12}\b/i.test(body))) return null;
+  if (!(mentions || literal) || !(words.test(body)||/^@\w+\s+(?:(?:start|join)\s+)?(?:[a-z0-9]{5}|[a-z0-9]{12})\b/i.test(body))) return null;
   return {
     post_id: String(post.id),
     author_id: String(post.author_id),
@@ -305,7 +305,7 @@ export async function start(env = process.env) {
     try {
       const result = await pollX(s, state, stateFile);
       if(env.X_LOBBY_ENDPOINT && env.X_LOBBY_SERVICE_TOKEN && !s.once){
-        for(const item of state.pending.filter(i=>i.status==='awaiting_review'&&/^@\w+\s+start\s+[a-z0-9]{12}\b/i.test(i.excerpt)).slice(0,5)){
+        for(const item of state.pending.filter(i=>i.status==='awaiting_review'&&Date.now()-Date.parse(i.created_at)<=600000&&/^@\w+\s+(?:(?:start|join)\s+)?(?:[a-z0-9]{5}|[a-z0-9]{12})\b/i.test(i.excerpt)).slice(0,5)){
           if(Date.now()-Date.parse(item.created_at)>600000)continue;
           try{
             const response=await fetch(env.X_LOBBY_ENDPOINT,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+env.X_LOBBY_SERVICE_TOKEN},body:JSON.stringify({postId:item.post_id}),signal:AbortSignal.timeout(15000)});
